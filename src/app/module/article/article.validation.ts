@@ -28,6 +28,18 @@ export const articleValidation = {
       coAuthorIds: z.array(z.string().uuid()).optional(),
       tagIds: z.array(z.string().uuid()).optional(),
       translations: z.array(translationInput).min(1).max(2),
+      autoTranslate: z.boolean().optional().default(true),
+    }),
+  }),
+
+  translate: z.object({
+    body: z.object({
+      fromLocale: z.nativeEnum(Locale),
+      toLocale: z.nativeEnum(Locale),
+      headline: z.string().min(1).max(220),
+      standfirst: z.string().min(1).max(500),
+      bodyHtml: z.string().min(1),
+      sourcesNotes: z.string().max(2000).nullable().optional(),
     }),
   }),
 
