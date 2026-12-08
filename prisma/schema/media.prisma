@@ -1,0 +1,23 @@
+model Media {
+  id            String   @id @default(uuid())
+  publicId      String   @unique
+  url           String
+  mimeType      String
+  bytes         Int
+  width         Int?
+  height        Int?
+  altTextEn     String?
+  altTextRu     String?
+  captionEn     String?
+  captionRu     String?
+  creatorName   String?
+  sourceLicence String?
+  uploaderId    String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  uploader User      @relation(fields: [uploaderId], references: [id], onDelete: Restrict)
+  articles Article[]
+
+  @@index([uploaderId])
+}
