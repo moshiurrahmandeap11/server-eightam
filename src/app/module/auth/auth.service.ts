@@ -111,12 +111,12 @@ export const authService = {
     });
 
     const verifyUrl = buildVerificationLink(rawToken, locale);
-    await sendEmail({
+    void sendEmail({
       to: user.email,
       subject: locale === Locale.RU ? "8AM NEWS — Подтвердите email" : "8AM NEWS — Verify your email",
       templateName: "verification-email",
       templateData: { displayName: user.displayName, verifyUrl, locale },
-    });
+    }).catch((err) => console.error("[email] register verification failed:", err?.message || err));
 
     await auditLog({
       actorId: user.id,
@@ -198,7 +198,7 @@ export const authService = {
     });
 
     const verifyUrl = buildVerificationLink(rawToken, user.preferredLocale);
-    await sendEmail({
+    void sendEmail({
       to: user.email,
       subject:
         user.preferredLocale === Locale.RU
@@ -206,7 +206,7 @@ export const authService = {
           : "8AM NEWS — Verify your email",
       templateName: "verification-email",
       templateData: { displayName: user.displayName, verifyUrl, locale: user.preferredLocale },
-    });
+    }).catch((err) => console.error("[email] resend verification failed:", err?.message || err));
 
     return { sent: true };
   },
@@ -397,7 +397,7 @@ export const authService = {
     });
 
     const resetUrl = buildResetLink(rawToken, user.preferredLocale);
-    await sendEmail({
+    void sendEmail({
       to: user.email,
       subject:
         user.preferredLocale === Locale.RU
@@ -405,7 +405,7 @@ export const authService = {
           : "8AM NEWS — Reset your password",
       templateName: "forgot-password",
       templateData: { displayName: user.displayName, resetUrl, locale: user.preferredLocale },
-    });
+    }).catch((err) => console.error("[email] password reset failed:", err?.message || err));
 
     await auditLog({
       actorId: user.id,
