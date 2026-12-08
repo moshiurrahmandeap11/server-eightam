@@ -9,6 +9,7 @@ import { checkAuth } from "../../middleware/checkAuth";
 import { validateRequest } from "../../middleware/validateRequest";
 import { authRateLimiter } from "../../middleware/rateLimiter";
 import { sseHub } from "../../utils/sse";
+import { appCache } from "../../utils/cache";
 
 const router = Router();
 
@@ -47,6 +48,7 @@ router.post(
     const total = await prisma.reaction.count({ where: { targetType, targetId } });
 
     if (targetType === TargetType.ARTICLE) {
+      appCache.invalidatePrefix("article:public:");
       sseHub.emitArticle(targetId, "reaction_updated", {
         targetType,
         targetId,

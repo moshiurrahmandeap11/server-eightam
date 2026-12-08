@@ -11,6 +11,7 @@ import { authRateLimiter } from "../../middleware/rateLimiter";
 import AppError from "../../errorHelpers/AppError";
 import { auditLog } from "../../utils/audit";
 import { sseHub } from "../../utils/sse";
+import { appCache } from "../../utils/cache";
 
 const router = Router();
 const MAX_NESTING_DEPTH = 3;
@@ -163,6 +164,7 @@ router.post(
     }
 
     sseHub.emitArticle(articleId, "comment_updated", { articleId, commentId: comment.id });
+    appCache.invalidatePrefix(`article:public:${article.slug}`);
 
     sendResponse(res, {
       httpStatusCode: status.CREATED,

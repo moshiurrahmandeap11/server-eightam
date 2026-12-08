@@ -239,35 +239,55 @@ router.get(
   "/analytics",
   checkAuth({ requiredPermissions: ["article:review"] }),
   catchAsync(async (_req: Request, res: Response) => {
-    const [popularArticles, categoryStats, totalComments, totalReactions, totalBookmarks] =
-      await Promise.all([
-        prisma.article.findMany({
-          where: { status: ArticleStatus.PUBLISHED },
-          orderBy: { viewCount: "desc" },
-          take: 10,
-          select: {
-            id: true,
-            slug: true,
-            viewCount: true,
-            publishedAt: true,
-            translations: { select: { locale: true, headline: true } },
-            category: { select: { slug: true, nameEn: true, nameRu: true } },
-          },
-        }),
-        prisma.category.findMany({
-          where: { isActive: true },
-          select: {
-            id: true,
-            slug: true,
-            nameEn: true,
-            nameRu: true,
-            _count: { select: { articles: { where: { status: ArticleStatus.PUBLISHED } } } },
-          },
-        }),
-        prisma.comment.count(),
-        prisma.reaction.count(),
-        prisma.bookmark.count(),
-      ]);
+    const [
+      popularArticles,
+      categoryStats,
+      totalComments,
+      totalReactions,
+      totalBookmarks,
+      uniqueViewsTotal,
+      viewsByLocationRaw,
+    ] = await Promise.all([
+      prisma.article.findMany({
+        where: { status: ArticleStatus.PUBLISHED },
+        orderBy: { viewCount: "desc" },
+        take: 10,
+        select: {
+          id: true,
+          slug: true,
+          viewCount: true,
+          publishedAt: true,
+          translations: { select: { locale: true, headline: true } },
+          category: { select: { slug: true, nameEn: true, nameRu: true } },
+        },
+      }),
+      prisma.category.findMany({
+        where: { isActive: true },
+        select: {
+          id: true,
+          slug: true,
+          nameEn: true,
+          nameRu: true,
+          _count: { select: { articles: { where: { status: ArticleStatus.PUBLISHED } } } },
+        },
+      }),
+      prisma.comment.count(),
+      prisma.reaction.count(),
+      prisma.bookmark.count(),
+      prisma.articleView.count(),
+      prisma.articleView.groupBy({
+        by: ["country", "city"],
+        _count: { id: true },
+        orderBy: { _count: { id: "desc" } },
+        take: 15,
+      }),
+    ]);
+
+    const viewsByLocation = viewsByLocationRaw.map((row) => ({
+      country: row.country || "Unknown",
+      city: row.city || null,
+      views: row._count.id,
+    }));
 
     sendResponse(res, {
       httpStatusCode: status.OK,
@@ -276,8 +296,44 @@ router.get(
       data: {
         popularArticles,
         categoryStats,
+        uniqueViewsTotal,
+        viewsByLocation,
         engagement: { totalComments, totalReactions, totalBookmarks },
       },
+    });
+  })
+);
+
+router.post(
+  "/views/reset",
+  checkAuth({ requiredPermissions: ["article:review"] }),
+  catchAsync(async (req: Request, res: Response) => {
+    const articleId = typeof req.body?.articleId === "string" ? req.body.articleId : undefined;
+
+    if (articleId) {
+      await Promise.all([
+        prisma.articleView.deleteMany({ where: { articleId } }),
+        prisma.article.update({ where: { id: articleId }, data: { viewCount: 0 } }),
+      ]);
+    } else {
+      await Promise.all([
+        prisma.articleView.deleteMany({}),
+        prisma.article.updateMany({ data: { viewCount: 0 } }),
+      ]);
+    }
+
+    await auditLog({
+      actorId: req.user!.userId,
+      action: "VIEWS_RESET",
+      objectType: articleId ? "Article" : "Platform",
+      objectId: articleId ?? "all",
+      ipAddress: req.ip,
+    });
+
+    sendResponse(res, {
+      httpStatusCode: status.OK,
+      success: true,
+      message: articleId ? "Article view count reset to 0." : "All article view counts reset to 0.",
     });
   })
 );

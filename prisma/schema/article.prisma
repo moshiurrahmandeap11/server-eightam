@@ -36,6 +36,7 @@ model Article {
   homepageItems HomepageModuleItem[]
   comments      Comment[]
   bookmarks     Bookmark[]
+  views         ArticleView[]
 
   @@index([status, publishedAt])
   @@index([categoryId, status])
@@ -122,4 +123,23 @@ model ArticleRedirect {
   createdAt DateTime @default(now())
 
   article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+}
+
+model ArticleView {
+  id         String   @id @default(uuid())
+  articleId  String
+  userId     String?
+  visitorKey String
+  ipAddress  String?
+  country    String?
+  region     String?
+  city       String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([articleId, visitorKey])
+  @@index([articleId, createdAt])
+  @@index([country, city])
 }

@@ -283,7 +283,11 @@ export const articleController = {
   }),
 
   getPublicBySlug: catchAsync(async (req: Request, res: Response) => {
-    const result = await articleService.getPublicBySlug(req.params.slug as string);
+    const result = await articleService.getPublicBySlug(req.params.slug as string, {
+      userId: req.user?.userId,
+      ip: req.ip,
+      headers: req.headers,
+    });
     sendResponse(res, {
       httpStatusCode: status.OK,
       success: true,

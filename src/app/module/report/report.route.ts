@@ -2,6 +2,7 @@ import { Request, Response, Router } from "express";
 import status from "http-status";
 import { z } from "zod";
 import {
+  CommentStatus,
   NotificationType,
   ReportReason,
   ReportStatus,
@@ -15,6 +16,7 @@ import { checkAuth } from "../../middleware/checkAuth";
 import { validateRequest } from "../../middleware/validateRequest";
 import AppError from "../../errorHelpers/AppError";
 import { auditLog } from "../../utils/audit";
+import { sseHub } from "../../utils/sse";
 
 const router = Router();
 
@@ -31,6 +33,7 @@ const resolveReportSchema = z.object({
   body: z.object({
     status: z.enum(["RESOLVED", "ESCALATED", "DISMISSED"]),
     resolutionNote: z.string().max(1000).optional(),
+    commentAction: z.enum(["HIDE", "REMOVE", "RESTORE"]).optional(),
     warnUserId: z.string().uuid().optional(),
     suspendUserId: z.string().uuid().optional(),
     suspendDays: z.number().int().min(1).max(365).optional(),
@@ -82,11 +85,45 @@ router.get(
       },
     });
 
+    const commentIds = reports
+      .filter((r) => r.targetType === TargetType.COMMENT)
+      .map((r) => r.targetId);
+
+    const comments =
+      commentIds.length > 0
+        ? await prisma.comment.findMany({
+            where: { id: { in: commentIds } },
+            select: {
+              id: true,
+              body: true,
+              status: true,
+              articleId: true,
+              createdAt: true,
+              user: {
+                select: {
+                  id: true,
+                  displayName: true,
+                  email: true,
+                  status: true,
+                  warningCount: true,
+                },
+              },
+              article: { select: { slug: true } },
+            },
+          })
+        : [];
+
+    const commentMap = new Map(comments.map((c) => [c.id, c]));
+    const enriched = reports.map((r) => ({
+      ...r,
+      targetComment: r.targetType === TargetType.COMMENT ? commentMap.get(r.targetId) ?? null : null,
+    }));
+
     sendResponse(res, {
       httpStatusCode: status.OK,
       success: true,
       message: "Reports queue fetched successfully.",
-      data: reports,
+      data: enriched,
     });
   })
 );
@@ -106,18 +143,38 @@ router.patch(
       },
     });
 
+    if (req.body.commentAction && updated.targetType === TargetType.COMMENT) {
+      const nextCommentStatus =
+        req.body.commentAction === "HIDE"
+          ? CommentStatus.HIDDEN
+          : req.body.commentAction === "REMOVE"
+            ? CommentStatus.REMOVED
+            : CommentStatus.VISIBLE;
+
+      const updatedComment = await prisma.comment.update({
+        where: { id: updated.targetId },
+        data: { status: nextCommentStatus },
+        select: { id: true, articleId: true },
+      });
+      sseHub.emitArticle(updatedComment.articleId, "comment_updated", {
+        articleId: updatedComment.articleId,
+        commentId: updatedComment.id,
+      });
+    }
+
     if (req.body.warnUserId) {
       await prisma.user.update({
         where: { id: req.body.warnUserId },
         data: { warningCount: { increment: 1 } },
       });
-      await prisma.notification.create({
+      const warnNotif = await prisma.notification.create({
         data: {
           userId: req.body.warnUserId,
           type: NotificationType.MODERATION_ACTION,
           message: `Moderation warning: ${req.body.resolutionNote || "Please review our comment policy."}`,
         },
       });
+      sseHub.emitUser(req.body.warnUserId, "notification_created", warnNotif);
     }
 
     if (req.body.suspendUserId) {

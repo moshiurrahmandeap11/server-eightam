@@ -1,3 +1,4 @@
+import { IncomingHttpHeaders } from "http";
 import status from "http-status";
 import {
   ArticleStatus,
@@ -16,6 +17,55 @@ import { slugify } from "../../utils/slug";
 import { translateArticleFields } from "../../utils/translate";
 import { appCache } from "../../utils/cache";
 import { sseHub } from "../../utils/sse";
+import { buildVisitorKey, extractClientIp, resolveGeoLocation } from "../../utils/geo";
+
+async function recordUniqueArticleView(
+  articleId: string,
+  viewer?: { userId?: string; ip?: string; headers?: IncomingHttpHeaders }
+) {
+  const headers = viewer?.headers || {};
+  const ipAddress = extractClientIp(headers, viewer?.ip);
+  const userAgent =
+    typeof headers["user-agent"] === "string" ? headers["user-agent"].slice(0, 300) : null;
+  const visitorKey = buildVisitorKey({
+    userId: viewer?.userId,
+    ipAddress,
+    userAgent,
+  });
+
+  // Fast path: if already recorded for this visitor & article, skip geo lookup and increment
+  const existing = await prisma.articleView.findUnique({
+    where: { articleId_visitorKey: { articleId, visitorKey } },
+    select: { id: true },
+  });
+  if (existing) return;
+
+  const geo = await resolveGeoLocation(ipAddress, headers);
+
+  try {
+    await prisma.articleView.create({
+      data: {
+        articleId,
+        userId: viewer?.userId ?? null,
+        visitorKey,
+        ipAddress: ipAddress !== "unknown" ? ipAddress : null,
+        country: geo.country,
+        region: geo.region,
+        city: geo.city,
+        userAgent,
+      },
+    });
+    await prisma.article.update({
+      where: { id: articleId },
+      data: { viewCount: { increment: 1 } },
+    });
+  } catch (err: any) {
+    // Ignore P2002 unique constraint race condition
+    if (err?.code !== "P2002") {
+      throw err;
+    }
+  }
+}
 
 const ensureSectionScope = (user: IRequestUser, categoryId: string) => {
   const isGlobalEditor =
@@ -677,6 +727,8 @@ export const articleService = {
     });
     appCache.invalidatePrefix("homepage:");
     appCache.invalidatePrefix("categories:");
+    appCache.invalidatePrefix("article:public:");
+    appCache.invalidatePrefix("article:list:");
     sseHub.emitGlobal("homepage_updated", { articleId });
 
     return updated;
@@ -706,6 +758,8 @@ export const articleService = {
     });
     appCache.invalidatePrefix("homepage:");
     appCache.invalidatePrefix("categories:");
+    appCache.invalidatePrefix("article:public:");
+    appCache.invalidatePrefix("article:list:");
     sseHub.emitGlobal("homepage_updated", { articleId });
 
     return updated;
@@ -836,6 +890,9 @@ export const articleService = {
     const page = query.page || 1;
     const limit = Math.min(query.limit || 12, 50);
     const skip = (page - 1) * limit;
+    const cacheKey = `article:list:${JSON.stringify({ ...query, page, limit })}`;
+    const cached = appCache.get<any>(cacheKey);
+    if (cached) return cached;
 
     const where: any = {
       status: ArticleStatus.PUBLISHED,
@@ -911,13 +968,27 @@ export const articleService = {
       prisma.article.count({ where }),
     ]);
 
-    return {
+    const result = {
       items,
       meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
     };
+    appCache.set(cacheKey, result, 60);
+    return result;
   },
 
-  getPublicBySlug: async (slug: string) => {
+  getPublicBySlug: async (
+    slug: string,
+    viewer?: { userId?: string; ip?: string; headers?: IncomingHttpHeaders }
+  ) => {
+    const cacheKey = `article:public:${slug}`;
+    const cached = appCache.get<any>(cacheKey);
+    if (cached) {
+      if (cached.article?.id) {
+        void recordUniqueArticleView(cached.article.id, viewer).catch(() => {});
+      }
+      return cached;
+    }
+
     let article = await prisma.article.findFirst({
       where: { slug, status: ArticleStatus.PUBLISHED },
       include: {
@@ -971,10 +1042,7 @@ export const articleService = {
 
     const [, visibleCommentCount, reactionCount, relatedStories, moreFromEightAm] =
       await Promise.all([
-        prisma.article.update({
-          where: { id: article.id },
-          data: { viewCount: { increment: 1 } },
-        }),
+        recordUniqueArticleView(article.id, viewer),
         prisma.comment.count({
           where: { articleId: article.id, status: CommentStatus.VISIBLE },
         }),
@@ -1015,13 +1083,15 @@ export const articleService = {
         }),
       ]);
 
-    return {
+    const result = {
       article,
       visibleCommentCount,
       reactionCount,
       relatedStories,
       moreFromEightAm,
     };
+    appCache.set(cacheKey, result, 60);
+    return result;
   },
 
   getPublicAuthorPortfolio: async (userId: string) => {
