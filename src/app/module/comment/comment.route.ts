@@ -10,6 +10,7 @@ import { validateRequest } from "../../middleware/validateRequest";
 import { authRateLimiter } from "../../middleware/rateLimiter";
 import AppError from "../../errorHelpers/AppError";
 import { auditLog } from "../../utils/audit";
+import { sseHub } from "../../utils/sse";
 
 const router = Router();
 const MAX_NESTING_DEPTH = 3;
@@ -135,7 +136,7 @@ router.post(
     });
 
     if (parentAuthorId && parentAuthorId !== req.user!.userId) {
-      await prisma.notification.create({
+      const notif = await prisma.notification.create({
         data: {
           userId: parentAuthorId,
           type: NotificationType.COMMENT_REPLY,
@@ -143,7 +144,25 @@ router.post(
           referenceUrl: `/articles/${article.slug}#comment-${comment.id}`,
         },
       });
+      sseHub.emitUser(parentAuthorId, "notification_created", notif);
     }
+
+    if (
+      article.primaryAuthorId !== req.user!.userId &&
+      article.primaryAuthorId !== parentAuthorId
+    ) {
+      const authorNotif = await prisma.notification.create({
+        data: {
+          userId: article.primaryAuthorId,
+          type: NotificationType.ARTICLE_COMMENT,
+          message: `${req.user!.displayName} commented on your article.`,
+          referenceUrl: `/articles/${article.slug}#comment-${comment.id}`,
+        },
+      });
+      sseHub.emitUser(article.primaryAuthorId, "notification_created", authorNotif);
+    }
+
+    sseHub.emitArticle(articleId, "comment_updated", { articleId, commentId: comment.id });
 
     sendResponse(res, {
       httpStatusCode: status.CREATED,
@@ -178,6 +197,11 @@ router.patch(
       data: { body: req.body.body.trim(), isEdited: true, editedAt: new Date() },
     });
 
+    sseHub.emitArticle(comment.articleId, "comment_updated", {
+      articleId: comment.articleId,
+      commentId: comment.id,
+    });
+
     sendResponse(res, {
       httpStatusCode: status.OK,
       success: true,
@@ -202,6 +226,11 @@ router.delete(
     await prisma.comment.update({
       where: { id: comment.id },
       data: { status: CommentStatus.REMOVED },
+    });
+
+    sseHub.emitArticle(comment.articleId, "comment_updated", {
+      articleId: comment.articleId,
+      commentId: comment.id,
     });
 
     sendResponse(res, {
