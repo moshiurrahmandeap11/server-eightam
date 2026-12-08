@@ -1,0 +1,22 @@
+model PolicyPage {
+  slug       String   @id
+  titleEn    String
+  titleRu    String
+  bodyHtmlEn String
+  bodyHtmlRu String
+  updatedAt  DateTime @updatedAt
+}
+
+model SiteSetting {
+  id                       String   @id @default("default")
+  siteTitle                String   @default("8AM NEWS")
+  taglineEn                String   @default("The World, Through Student Journalism.")
+  taglineRu                String   @default("Мир глазами студенческой журналистики.")
+  logoUrl                  String?
+  timezone                 String   @default("Asia/Dhaka")
+  socialLinks              Json?
+  commentPolicyEn          String?
+  commentPolicyRu          String?
+  commentEditWindowMinutes Int      @default(15)
+  updatedAt                DateTime @updatedAt
+}
