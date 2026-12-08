@@ -12,6 +12,7 @@ import { bookmarkRoutes } from "../module/bookmark/bookmark.route";
 import { reportRoutes } from "../module/report/report.route";
 import { notificationRoutes } from "../module/notification/notification.route";
 import { adminRoutes } from "../module/admin/admin.route";
+import { eventsRoutes } from "../module/events/events.route";
 
 const router = Router();
 
@@ -28,5 +29,6 @@ router.use("/bookmarks", bookmarkRoutes);
 router.use("/reports", reportRoutes);
 router.use("/notifications", notificationRoutes);
 router.use("/admin", adminRoutes);
+router.use("/events", eventsRoutes);
 
 export const IndexRoutes = router;
