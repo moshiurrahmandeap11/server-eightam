@@ -1,0 +1,125 @@
+model Article {
+  id                    String        @id @default(uuid())
+  slug                  String        @unique
+  categoryId            String
+  subcategoryId         String?
+  primaryAuthorId       String
+  assignedEditorId      String?
+  heroMediaId           String?
+  status                ArticleStatus @default(DRAFT)
+  isSensitive           Boolean       @default(false)
+  isPhotoStory          Boolean       @default(false)
+  originalityConfirmed  Boolean       @default(false)
+  commentsEnabled       Boolean       @default(true)
+  preModerateComments   Boolean       @default(false)
+  embedUrl              String?
+  suggestedPublishAt    DateTime?
+  scheduledAt           DateTime?
+  scheduledUnpublishAt  DateTime?
+  publishedAt           DateTime?
+  viewCount             Int           @default(0)
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+
+  category       Category              @relation("PrimaryCategory", fields: [categoryId], references: [id], onDelete: Restrict)
+  subcategory    Category?             @relation("SubCategory", fields: [subcategoryId], references: [id], onDelete: SetNull)
+  primaryAuthor  User                  @relation("PrimaryAuthor", fields: [primaryAuthorId], references: [id], onDelete: Restrict)
+  assignedEditor User?                 @relation("AssignedEditor", fields: [assignedEditorId], references: [id], onDelete: SetNull)
+  heroMedia      Media?                @relation(fields: [heroMediaId], references: [id], onDelete: SetNull)
+
+  translations  ArticleTranslation[]
+  coAuthors     ArticleCoAuthor[]
+  tags          ArticleTag[]
+  versions      ArticleVersion[]
+  internalNotes ArticleInternalNote[]
+  redirects     ArticleRedirect[]
+  homepageItems HomepageModuleItem[]
+  comments      Comment[]
+  bookmarks     Bookmark[]
+
+  @@index([status, publishedAt])
+  @@index([categoryId, status])
+  @@index([primaryAuthorId, status])
+  @@index([scheduledAt])
+}
+
+model ArticleTranslation {
+  id                 String   @id @default(uuid())
+  articleId          String
+  locale             Locale
+  headline           String
+  standfirst         String
+  bodyHtml           String
+  sourcesNotes       String?
+  intervieweeNotes   String?
+  seoTitle           String?
+  seoDescription     String?
+  readingTimeMinutes Int      @default(1)
+  updatedAt          DateTime @updatedAt
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([articleId, locale])
+  @@index([locale])
+}
+
+model ArticleCoAuthor {
+  articleId String
+  userId    String
+  sortOrder Int @default(0)
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, userId])
+}
+
+model ArticleTag {
+  articleId String
+  tagId     String
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  tag     Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, tagId])
+}
+
+model ArticleVersion {
+  id                   String   @id @default(uuid())
+  articleId            String
+  locale               Locale
+  versionNumber        Int
+  contentSnapshot      Json
+  editedBy             String
+  changeNote           String?
+  isMaterialCorrection Boolean  @default(false)
+  publicCorrectionNote String?
+  createdAt            DateTime @default(now())
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  editor  User    @relation(fields: [editedBy], references: [id], onDelete: Restrict)
+
+  @@index([articleId, versionNumber])
+}
+
+model ArticleInternalNote {
+  id        String   @id @default(uuid())
+  articleId String
+  authorId  String
+  note      String
+  createdAt DateTime @default(now())
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  author  User    @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([articleId])
+}
+
+model ArticleRedirect {
+  id        String   @id @default(uuid())
+  oldSlug   String   @unique
+  articleId String
+  createdAt DateTime @default(now())
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+}
