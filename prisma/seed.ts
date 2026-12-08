@@ -1,4 +1,5 @@
 import "dotenv/config";
+import bcrypt from "bcryptjs";
 import { PrismaClient, RoleName } from "../src/generated/prisma";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
@@ -180,7 +181,7 @@ async function main() {
       siteTitle: "8AM NEWS",
       taglineEn: "The World, Through Student Journalism.",
       taglineRu: "Мир глазами студенческой журналистики.",
-      timezone: "Asia/Dhaka",
+      timezone: process.env.DEFAULT_TIMEZONE || "UTC",
       commentPolicyEn: "Be respectful, stay on topic, and avoid personal attacks or misinformation.",
       commentPolicyRu: "Будьте уважительны, придерживайтесь темы и избегайте оскорблений или дезинформации.",
     },
@@ -211,6 +212,60 @@ async function main() {
   }
 
   console.log("Categories, site settings, and policy pages seeded.");
+
+  const adminEmail = process.env.ADMIN_EMAIL?.toLowerCase().trim();
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  const adminDisplayName = process.env.ADMIN_DISPLAY_NAME || "Admin";
+
+  if (adminEmail && adminPassword) {
+    const existingAdmin = await prisma.user.findUnique({ where: { email: adminEmail } });
+    const passwordHash = await bcrypt.hash(adminPassword, 12);
+
+    const adminUser = existingAdmin
+      ? await prisma.user.update({
+          where: { id: existingAdmin.id },
+          data: { emailVerified: true, isVerifiedContributor: true },
+        })
+      : await prisma.user.create({
+          data: {
+            email: adminEmail,
+            passwordHash,
+            displayName: adminDisplayName,
+            emailVerified: true,
+            isVerifiedContributor: true,
+            profile: { create: {} },
+          },
+        });
+
+    const rolesToGrant = await prisma.role.findMany({
+      where: {
+        name: {
+          in: [
+            RoleName.ADMIN,
+            RoleName.EDITOR_IN_CHIEF,
+            RoleName.MANAGING_EDITOR,
+            RoleName.CONTRIBUTOR,
+            RoleName.COMMENT_MODERATOR,
+          ],
+        },
+      },
+    });
+
+    for (const r of rolesToGrant) {
+      const hasRole = await prisma.userRole.findFirst({
+        where: { userId: adminUser.id, roleId: r.id, scopedCategoryId: null },
+      });
+      if (!hasRole) {
+        await prisma.userRole.create({
+          data: { userId: adminUser.id, roleId: r.id },
+        });
+      }
+    }
+
+    console.log(`Admin roles ensured for ${adminEmail}`);
+  } else {
+    console.log("ADMIN_EMAIL or ADMIN_PASSWORD not set in .env; skipping admin seed.");
+  }
 }
 
 main()
