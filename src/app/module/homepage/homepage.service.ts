@@ -1,6 +1,8 @@
 import { ArticleStatus, HomepageModuleType } from "../../../generated/prisma";
 import { prisma } from "../../lib/prisma";
 import { auditLog } from "../../utils/audit";
+import { appCache } from "../../utils/cache";
+import { sseHub } from "../../utils/sse";
 
 const publicArticleInclude = {
   translations: {
@@ -22,6 +24,10 @@ const publicArticleInclude = {
 
 export const homepageService = {
   getPublicHomepage: async (latestPage = 1, latestLimit = 10) => {
+    const cacheKey = `homepage:${latestPage}:${latestLimit}`;
+    const cached = appCache.get<any>(cacheKey);
+    if (cached) return cached;
+
     const curatedItems = await prisma.homepageModuleItem.findMany({
       where: {
         isActive: true,
@@ -62,7 +68,7 @@ export const homepageService = {
       (i) => i.moduleType === HomepageModuleType.SECTION_FEATURE
     );
 
-    return {
+    const result = {
       breakingNews: byType(HomepageModuleType.BREAKING_NEWS)[0] ?? null,
       leadStory: byType(HomepageModuleType.LEAD_STORY)[0] ?? latestNews[0] ?? null,
       topStories: byType(HomepageModuleType.TOP_STORY),
@@ -83,6 +89,8 @@ export const homepageService = {
         },
       },
     };
+    appCache.set(cacheKey, result, 60);
+    return result;
   },
 
   setModuleItems: async (
@@ -120,6 +128,8 @@ export const homepageService = {
       metadata: { moduleType, categoryId: categoryId ?? null, articleIds },
       ipAddress,
     });
+    appCache.invalidatePrefix("homepage:");
+    sseHub.emitGlobal("homepage_updated", { moduleType });
 
     return { updated: true };
   },
@@ -152,6 +162,8 @@ export const homepageService = {
       objectId: articleId ?? null,
       ipAddress,
     });
+    appCache.invalidatePrefix("homepage:");
+    sseHub.emitGlobal("homepage_updated", { breakingNews: isActive });
 
     return { isActive, articleId: isActive ? articleId : null };
   },
