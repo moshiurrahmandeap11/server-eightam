@@ -1,0 +1,11 @@
+node_modules/
+dist/
+src/generated/
+uploads/
+.env
+.env.local
+.env.*.local
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
