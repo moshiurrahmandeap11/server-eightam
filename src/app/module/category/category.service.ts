@@ -3,9 +3,14 @@ import { ArticleStatus } from "../../../generated/prisma";
 import AppError from "../../errorHelpers/AppError";
 import { prisma } from "../../lib/prisma";
 import { auditLog } from "../../utils/audit";
+import { appCache } from "../../utils/cache";
 
 export const categoryService = {
   listPublic: async (includeEmpty = false) => {
+    const cacheKey = `categories:public:${includeEmpty}`;
+    const cached = appCache.get<any>(cacheKey);
+    if (cached) return cached;
+
     const categories = await prisma.category.findMany({
       where: {
         isActive: true,
@@ -29,6 +34,7 @@ export const categoryService = {
         },
       },
     });
+    appCache.set(cacheKey, categories, 120);
     return categories;
   },
 
@@ -90,6 +96,7 @@ export const categoryService = {
 
   create: async (payload: any, actorId: string, ipAddress?: string) => {
     const created = await prisma.category.create({ data: payload });
+    appCache.invalidatePrefix("categories:");
     await auditLog({
       actorId,
       action: "CATEGORY_CREATED",
@@ -105,6 +112,7 @@ export const categoryService = {
       where: { id },
       data: payload,
     });
+    appCache.invalidatePrefix("categories:");
     await auditLog({
       actorId,
       action: "CATEGORY_UPDATED",
