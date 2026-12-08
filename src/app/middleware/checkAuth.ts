@@ -106,3 +106,36 @@ export const checkAuth =
       next(error);
     }
   };
+
+export const optionalAuth = async (req: Request, _res: Response, next: NextFunction) => {
+  try {
+    const accessToken = CookieUtils.getCookie(req, "accessToken");
+    if (!accessToken) return next();
+
+    const verified = jwtUtils.verifyToken(accessToken, env.ACCESS_TOKEN_SECRET);
+    if (!verified.success || !verified.data) return next();
+
+    const { userId } = verified.data as { userId: string };
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, displayName: true, status: true, emailVerified: true },
+    });
+
+    if (user && user.status === UserStatus.ACTIVE) {
+      req.user = {
+        userId: user.id,
+        email: user.email,
+        displayName: user.displayName,
+        emailVerified: user.emailVerified,
+        needPasswordChange: false,
+        mfaVerified: false,
+        roles: [],
+        permissions: [],
+        scopedCategoryIds: [],
+      };
+    }
+  } catch {
+    // Ignore invalid/expired optional auth tokens on public routes
+  }
+  next();
+};

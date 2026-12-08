@@ -70,6 +70,15 @@ export const authValidation = {
       languages: z.string().max(200).nullable().optional(),
       areasOfInterest: z.string().max(300).nullable().optional(),
       socialLinks: z.record(z.string(), z.string().url()).nullable().optional(),
+      notificationPreferences: z
+        .object({
+          emailReplies: z.boolean().optional(),
+          emailEditorial: z.boolean().optional(),
+          inAppReactions: z.boolean().optional(),
+          inAppBookmarks: z.boolean().optional(),
+        })
+        .nullable()
+        .optional(),
     }),
   }),
 

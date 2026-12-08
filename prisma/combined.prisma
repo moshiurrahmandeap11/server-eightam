@@ -325,10 +325,11 @@ model UserProfile {
   bioRu           String?
   roleTitle       String?
   department      String?
-  languages       String?
-  areasOfInterest String?
-  socialLinks     Json?
-  updatedAt       DateTime @updatedAt
+  languages               String?
+  areasOfInterest         String?
+  socialLinks             Json?
+  notificationPreferences Json?
+  updatedAt               DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
@@ -601,6 +602,7 @@ model Tag {
   slug      String   @unique
   nameEn    String
   nameRu    String
+  isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
 
   articles ArticleTag[]

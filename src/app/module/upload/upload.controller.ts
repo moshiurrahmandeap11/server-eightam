@@ -49,7 +49,8 @@ export const uploadController = {
   listMedia: catchAsync(async (req: Request, res: Response) => {
     const page = Number(req.query.page || 1);
     const limit = Math.min(Number(req.query.limit || 20), 50);
-    const result = await uploadService.listMedia(page, limit);
+    const search = typeof req.query.q === "string" ? req.query.q.trim() : undefined;
+    const result = await uploadService.listMedia(page, limit, search);
 
     sendResponse(res, {
       httpStatusCode: status.OK,
@@ -57,6 +58,22 @@ export const uploadController = {
       message: "Media library fetched successfully.",
       data: result.items,
       meta: result.meta,
+    });
+  }),
+
+  updateMedia: catchAsync(async (req: Request, res: Response) => {
+    const updated = await uploadService.updateMedia(
+      req.params.id as string,
+      req.body,
+      req.user!.userId,
+      req.ip
+    );
+
+    sendResponse(res, {
+      httpStatusCode: status.OK,
+      success: true,
+      message: "Media metadata updated successfully.",
+      data: updated,
     });
   }),
 

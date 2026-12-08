@@ -18,10 +18,22 @@ const createTagSchema = z.object({
   }),
 });
 
+const updateTagSchema = z.object({
+  body: z.object({
+    nameEn: z.string().min(2).max(60).optional(),
+    nameRu: z.string().min(2).max(60).optional(),
+    isActive: z.boolean().optional(),
+  }),
+});
+
 router.get(
   "/",
-  catchAsync(async (_req: Request, res: Response) => {
-    const tags = await prisma.tag.findMany({ orderBy: { nameEn: "asc" } });
+  catchAsync(async (req: Request, res: Response) => {
+    const activeOnly = req.query.activeOnly === "true";
+    const tags = await prisma.tag.findMany({
+      where: activeOnly ? { isActive: true } : {},
+      orderBy: { nameEn: "asc" },
+    });
     sendResponse(res, {
       httpStatusCode: status.OK,
       success: true,
@@ -48,6 +60,28 @@ router.post(
       httpStatusCode: status.CREATED,
       success: true,
       message: "Tag created successfully.",
+      data: tag,
+    });
+  })
+);
+
+router.patch(
+  "/:id",
+  checkAuth({ requiredPermissions: ["category:manage"] }),
+  validateRequest(updateTagSchema),
+  catchAsync(async (req: Request, res: Response) => {
+    const tag = await prisma.tag.update({
+      where: { id: req.params.id as string },
+      data: {
+        ...(req.body.nameEn !== undefined ? { nameEn: req.body.nameEn } : {}),
+        ...(req.body.nameRu !== undefined ? { nameRu: req.body.nameRu } : {}),
+        ...(req.body.isActive !== undefined ? { isActive: req.body.isActive } : {}),
+      },
+    });
+    sendResponse(res, {
+      httpStatusCode: status.OK,
+      success: true,
+      message: "Tag updated successfully.",
       data: tag,
     });
   })

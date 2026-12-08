@@ -53,10 +53,23 @@ export const uploadService = {
     return media;
   },
 
-  listMedia: async (page = 1, limit = 20) => {
+  listMedia: async (page = 1, limit = 20, search?: string) => {
     const skip = (page - 1) * limit;
+    const where = search
+      ? {
+          OR: [
+            { altTextEn: { contains: search, mode: "insensitive" as const } },
+            { altTextRu: { contains: search, mode: "insensitive" as const } },
+            { captionEn: { contains: search, mode: "insensitive" as const } },
+            { creatorName: { contains: search, mode: "insensitive" as const } },
+            { sourceLicence: { contains: search, mode: "insensitive" as const } },
+          ],
+        }
+      : {};
+
     const [items, total] = await Promise.all([
       prisma.media.findMany({
+        where,
         skip,
         take: limit,
         orderBy: { createdAt: "desc" },
@@ -64,7 +77,7 @@ export const uploadService = {
           uploader: { select: { id: true, displayName: true } },
         },
       }),
-      prisma.media.count(),
+      prisma.media.count({ where }),
     ]);
 
     return {
@@ -76,6 +89,41 @@ export const uploadService = {
         totalPages: Math.ceil(total / limit),
       },
     };
+  },
+
+  updateMedia: async (
+    mediaId: string,
+    payload: {
+      altTextEn?: string | null;
+      altTextRu?: string | null;
+      captionEn?: string | null;
+      captionRu?: string | null;
+      creatorName?: string | null;
+      sourceLicence?: string | null;
+    },
+    actorId: string,
+    ipAddress?: string
+  ) => {
+    const existing = await prisma.media.findUnique({ where: { id: mediaId } });
+    if (!existing) {
+      throw new AppError(status.NOT_FOUND, "Media record not found.");
+    }
+
+    const updated = await prisma.media.update({
+      where: { id: mediaId },
+      data: payload,
+      include: { uploader: { select: { id: true, displayName: true } } },
+    });
+
+    await auditLog({
+      actorId,
+      action: "MEDIA_UPDATED",
+      objectType: "Media",
+      objectId: mediaId,
+      ipAddress,
+    });
+
+    return updated;
   },
 
   deleteMedia: async (mediaId: string, actorId: string, ipAddress?: string) => {

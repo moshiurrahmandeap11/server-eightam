@@ -28,6 +28,13 @@ router.get(
   uploadController.listMedia
 );
 
+router.patch(
+  "/media/:id",
+  checkAuth({ requiredPermissions: ["media:upload"] }),
+  validateRequest(uploadValidation.updateMedia),
+  uploadController.updateMedia
+);
+
 router.delete(
   "/media/:id",
   checkAuth({ requiredPermissions: ["media:upload"] }),

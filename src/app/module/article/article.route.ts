@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { checkAuth } from "../../middleware/checkAuth";
+import { checkAuth, optionalAuth } from "../../middleware/checkAuth";
 import { validateRequest } from "../../middleware/validateRequest";
 import { articleValidation } from "./article.validation";
 import { articleController } from "./article.controller";
@@ -8,8 +8,20 @@ const router = Router();
 
 // Public routes
 router.get("/public", articleController.searchPublic);
-router.get("/public/:slug", articleController.getPublicBySlug);
+router.get("/public/:slug", optionalAuth, articleController.getPublicBySlug);
 router.get("/author/:userId", articleController.getPublicAuthorPortfolio);
+
+// Editorial & contributor directories
+router.get(
+  "/editors",
+  checkAuth({ requiredPermissions: ["article:review"] }),
+  articleController.listEditorialStaff
+);
+router.get(
+  "/contributors",
+  checkAuth({ requiredPermissions: ["article:create_draft"] }),
+  articleController.listContributors
+);
 
 // Contributor routes
 router.get(

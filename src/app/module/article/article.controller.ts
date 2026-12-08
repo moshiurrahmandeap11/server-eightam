@@ -305,4 +305,24 @@ export const articleController = {
       data: result,
     });
   }),
+
+  listEditorialStaff: catchAsync(async (_req: Request, res: Response) => {
+    const result = await articleService.listEditorialStaff();
+    sendResponse(res, {
+      httpStatusCode: status.OK,
+      success: true,
+      message: "Editorial staff fetched successfully.",
+      data: result,
+    });
+  }),
+
+  listContributors: catchAsync(async (_req: Request, res: Response) => {
+    const result = await articleService.listContributors();
+    sendResponse(res, {
+      httpStatusCode: status.OK,
+      success: true,
+      message: "Contributors fetched successfully.",
+      data: result,
+    });
+  }),
 };

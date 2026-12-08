@@ -68,6 +68,7 @@ model Tag {
   slug      String   @unique
   nameEn    String
   nameRu    String
+  isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
 
   articles ArticleTag[]

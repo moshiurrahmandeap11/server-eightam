@@ -2,6 +2,8 @@ import cron from "node-cron";
 import { ArticleStatus } from "../../generated/prisma";
 import { prisma } from "../lib/prisma";
 import { auditLog } from "./audit";
+import { appCache } from "./cache";
+import { sseHub } from "./sse";
 
 export const startEditorialScheduler = () => {
   cron.schedule("* * * * *", async () => {
@@ -45,6 +47,13 @@ export const startEditorialScheduler = () => {
           objectType: "Article",
           objectId: art.id,
         });
+      }
+      if (toPublish.length > 0 || toUnpublish.length > 0) {
+        appCache.invalidatePrefix("homepage:");
+        appCache.invalidatePrefix("categories:");
+        appCache.invalidatePrefix("article:public:");
+        appCache.invalidatePrefix("article:list:");
+        sseHub.emitGlobal("homepage_updated", { timestamp: now.toISOString() });
       }
     } catch (err) {
       console.error("Editorial scheduler error:", err);

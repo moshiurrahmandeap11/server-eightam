@@ -24,6 +24,7 @@ async function recordUniqueArticleView(
   viewer?: { userId?: string; ip?: string; headers?: IncomingHttpHeaders }
 ) {
   const headers = viewer?.headers || {};
+  if (headers["x-seo-prefetch"] === "1") return;
   const ipAddress = extractClientIp(headers, viewer?.ip);
   const userAgent =
     typeof headers["user-agent"] === "string" ? headers["user-agent"].slice(0, 300) : null;
@@ -985,6 +986,29 @@ export const articleService = {
     if (cached) {
       if (cached.article?.id) {
         void recordUniqueArticleView(cached.article.id, viewer).catch(() => {});
+        if (viewer?.userId) {
+          const [userReaction, userBookmark] = await Promise.all([
+            prisma.reaction.findFirst({
+              where: {
+                userId: viewer.userId,
+                targetType: TargetType.ARTICLE,
+                targetId: cached.article.id,
+              },
+              select: { reactionType: true },
+            }),
+            prisma.bookmark.findUnique({
+              where: { userId_articleId: { userId: viewer.userId, articleId: cached.article.id } },
+              select: { id: true },
+            }),
+          ]);
+          return {
+            ...cached,
+            viewerState: {
+              liked: Boolean(userReaction),
+              bookmarked: Boolean(userBookmark),
+            },
+          };
+        }
       }
       return cached;
     }
@@ -1091,6 +1115,27 @@ export const articleService = {
       moreFromEightAm,
     };
     appCache.set(cacheKey, result, 60);
+
+    if (viewer?.userId) {
+      const [userReaction, userBookmark] = await Promise.all([
+        prisma.reaction.findFirst({
+          where: { userId: viewer.userId, targetType: TargetType.ARTICLE, targetId: article.id },
+          select: { reactionType: true },
+        }),
+        prisma.bookmark.findUnique({
+          where: { userId_articleId: { userId: viewer.userId, articleId: article.id } },
+          select: { id: true },
+        }),
+      ]);
+      return {
+        ...result,
+        viewerState: {
+          liked: Boolean(userReaction),
+          bookmarked: Boolean(userBookmark),
+        },
+      };
+    }
+
     return result;
   },
 
@@ -1125,5 +1170,61 @@ export const articleService = {
     });
 
     return { author, articles };
+  },
+
+  listEditorialStaff: async () => {
+    return prisma.user.findMany({
+      where: {
+        status: "ACTIVE",
+        userRoles: {
+          some: {
+            role: {
+              name: {
+                in: [
+                  RoleName.COPY_EDITOR,
+                  RoleName.SECTION_EDITOR,
+                  RoleName.MANAGING_EDITOR,
+                  RoleName.EDITOR_IN_CHIEF,
+                  RoleName.ADMIN,
+                ],
+              },
+            },
+          },
+        },
+      },
+      orderBy: { displayName: "asc" },
+      select: {
+        id: true,
+        displayName: true,
+        email: true,
+        userRoles: { include: { role: { select: { name: true } } } },
+      },
+    });
+  },
+
+  listContributors: async () => {
+    return prisma.user.findMany({
+      where: {
+        status: "ACTIVE",
+        userRoles: {
+          some: {
+            role: {
+              name: {
+                in: [
+                  RoleName.CONTRIBUTOR,
+                  RoleName.COPY_EDITOR,
+                  RoleName.SECTION_EDITOR,
+                  RoleName.MANAGING_EDITOR,
+                  RoleName.EDITOR_IN_CHIEF,
+                  RoleName.ADMIN,
+                ],
+              },
+            },
+          },
+        },
+      },
+      orderBy: { displayName: "asc" },
+      select: { id: true, displayName: true, isVerifiedContributor: true },
+    });
   },
 };
