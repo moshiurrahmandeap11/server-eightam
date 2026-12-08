@@ -8,6 +8,13 @@ import { uploadController } from "./upload.controller";
 const router = Router();
 
 router.post(
+  "/avatar",
+  checkAuth(),
+  uploadImageMiddleware.single("file"),
+  uploadController.uploadAvatar
+);
+
+router.post(
   "/image",
   checkAuth({ requiredPermissions: ["media:upload"] }),
   uploadImageMiddleware.single("file"),
