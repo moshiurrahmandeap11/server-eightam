@@ -13,6 +13,9 @@ import { IRequestUser } from "../../interfaces/requestUser.interface";
 import { auditLog } from "../../utils/audit";
 import { estimateReadingTime, sanitizeRichHtml } from "../../utils/sanitize";
 import { slugify } from "../../utils/slug";
+import { translateArticleFields } from "../../utils/translate";
+import { appCache } from "../../utils/cache";
+import { sseHub } from "../../utils/sse";
 
 const ensureSectionScope = (user: IRequestUser, categoryId: string) => {
   const isGlobalEditor =
@@ -74,6 +77,21 @@ const createVersionSnapshot = async (
 };
 
 export const articleService = {
+  translateContent: async (payload: {
+    fromLocale: Locale;
+    toLocale: Locale;
+    headline: string;
+    standfirst: string;
+    bodyHtml: string;
+    sourcesNotes?: string | null;
+  }) => {
+    const translated = await translateArticleFields(payload, payload.fromLocale, payload.toLocale);
+    return {
+      locale: payload.toLocale,
+      ...translated,
+    };
+  },
+
   createDraft: async (user: IRequestUser, payload: any, ipAddress?: string) => {
     const primaryHeadline = payload.translations[0]?.headline || "story";
     const slug = await generateUniqueSlug(primaryHeadline);
@@ -81,7 +99,7 @@ export const articleService = {
     const translationsData = payload.translations.map((t: any) => {
       const cleanHtml = sanitizeRichHtml(t.bodyHtml);
       return {
-        locale: t.locale,
+        locale: t.locale as Locale,
         headline: t.headline.trim(),
         standfirst: t.standfirst.trim(),
         bodyHtml: cleanHtml,
@@ -92,6 +110,23 @@ export const articleService = {
         readingTimeMinutes: estimateReadingTime(cleanHtml),
       };
     });
+
+    if (translationsData.length === 1 && payload.autoTranslate !== false) {
+      const src = translationsData[0];
+      const targetLocale = src.locale === Locale.EN ? Locale.RU : Locale.EN;
+      const translated = await translateArticleFields(src, src.locale, targetLocale);
+      translationsData.push({
+        locale: targetLocale,
+        headline: translated.headline,
+        standfirst: translated.standfirst,
+        bodyHtml: translated.bodyHtml,
+        sourcesNotes: translated.sourcesNotes,
+        intervieweeNotes: src.intervieweeNotes,
+        seoTitle: translated.headline.slice(0, 160),
+        seoDescription: translated.standfirst.slice(0, 320),
+        readingTimeMinutes: estimateReadingTime(translated.bodyHtml),
+      });
+    }
 
     const article = await prisma.article.create({
       data: {
@@ -640,6 +675,9 @@ export const articleService = {
       objectId: articleId,
       ipAddress,
     });
+    appCache.invalidatePrefix("homepage:");
+    appCache.invalidatePrefix("categories:");
+    sseHub.emitGlobal("homepage_updated", { articleId });
 
     return updated;
   },
@@ -666,8 +704,49 @@ export const articleService = {
       objectId: articleId,
       ipAddress,
     });
+    appCache.invalidatePrefix("homepage:");
+    appCache.invalidatePrefix("categories:");
+    sseHub.emitGlobal("homepage_updated", { articleId });
 
     return updated;
+  },
+
+  deleteArticle: async (articleId: string, user: IRequestUser, ipAddress?: string) => {
+    const article = await prisma.article.findUnique({ where: { id: articleId } });
+    if (!article) throw new AppError(status.NOT_FOUND, "Article not found.");
+
+    const isOwner = article.primaryAuthorId === user.userId;
+    const isAdmin =
+      user.roles.includes(RoleName.ADMIN) || user.roles.includes(RoleName.EDITOR_IN_CHIEF);
+
+    if (!isOwner && !isAdmin) {
+      throw new AppError(status.FORBIDDEN, "Not authorized to delete this article.");
+    }
+
+    if (
+      !isAdmin &&
+      article.status !== ArticleStatus.DRAFT &&
+      article.status !== ArticleStatus.REVISION_REQUESTED &&
+      article.status !== ArticleStatus.REJECTED &&
+      article.status !== ArticleStatus.SUBMITTED
+    ) {
+      throw new AppError(
+        status.BAD_REQUEST,
+        "Published or scheduled articles cannot be deleted by contributors."
+      );
+    }
+
+    await prisma.article.delete({ where: { id: articleId } });
+
+    await auditLog({
+      actorId: user.userId,
+      action: "ARTICLE_DELETED",
+      objectType: "Article",
+      objectId: articleId,
+      ipAddress,
+    });
+
+    return { deleted: true };
   },
 
   publishCorrection: async (
@@ -890,40 +969,58 @@ export const articleService = {
       throw new AppError(status.NOT_FOUND, "Published article not found.");
     }
 
-    const [, visibleCommentCount, reactionCount, relatedStories] = await Promise.all([
-      prisma.article.update({
-        where: { id: article.id },
-        data: { viewCount: { increment: 1 } },
-      }),
-      prisma.comment.count({
-        where: { articleId: article.id, status: CommentStatus.VISIBLE },
-      }),
-      prisma.reaction.count({
-        where: { targetType: TargetType.ARTICLE, targetId: article.id },
-      }),
-      prisma.article.findMany({
-        where: {
-          status: ArticleStatus.PUBLISHED,
-          categoryId: article.categoryId,
-          id: { not: article.id },
-        },
-        orderBy: { publishedAt: "desc" },
-        take: 3,
-        include: {
-          translations: {
-            select: { locale: true, headline: true, standfirst: true, readingTimeMinutes: true },
+    const [, visibleCommentCount, reactionCount, relatedStories, moreFromEightAm] =
+      await Promise.all([
+        prisma.article.update({
+          where: { id: article.id },
+          data: { viewCount: { increment: 1 } },
+        }),
+        prisma.comment.count({
+          where: { articleId: article.id, status: CommentStatus.VISIBLE },
+        }),
+        prisma.reaction.count({
+          where: { targetType: TargetType.ARTICLE, targetId: article.id },
+        }),
+        prisma.article.findMany({
+          where: {
+            status: ArticleStatus.PUBLISHED,
+            categoryId: article.categoryId,
+            id: { not: article.id },
           },
-          heroMedia: { select: { url: true, altTextEn: true, altTextRu: true } },
-          primaryAuthor: { select: { id: true, displayName: true } },
-        },
-      }),
-    ]);
+          orderBy: { publishedAt: "desc" },
+          take: 3,
+          include: {
+            translations: {
+              select: { locale: true, headline: true, standfirst: true, readingTimeMinutes: true },
+            },
+            heroMedia: { select: { url: true, altTextEn: true, altTextRu: true } },
+            primaryAuthor: { select: { id: true, displayName: true } },
+          },
+        }),
+        prisma.article.findMany({
+          where: {
+            status: ArticleStatus.PUBLISHED,
+            id: { not: article.id },
+          },
+          orderBy: { publishedAt: "desc" },
+          take: 5,
+          include: {
+            translations: {
+              select: { locale: true, headline: true, standfirst: true, readingTimeMinutes: true },
+            },
+            category: { select: { id: true, slug: true, nameEn: true, nameRu: true } },
+            heroMedia: { select: { url: true, altTextEn: true, altTextRu: true } },
+            primaryAuthor: { select: { id: true, displayName: true } },
+          },
+        }),
+      ]);
 
     return {
       article,
       visibleCommentCount,
       reactionCount,
       relatedStories,
+      moreFromEightAm,
     };
   },
 
