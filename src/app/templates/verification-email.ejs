@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="<%= locale === 'RU' ? 'ru' : 'en' %>">
+<head>
+  <meta charset="UTF-8" />
+  <title>8AM NEWS - Email Verification</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f4f4f5;font-family:Arial,Helvetica,sans-serif;color:#14232D;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e4e4e7;padding:32px;">
+          <tr>
+            <td style="border-bottom:2px solid #14232D;padding-bottom:16px;margin-bottom:24px;">
+              <h1 style="margin:0;font-size:24px;letter-spacing:1px;color:#14232D;">8AM NEWS</h1>
+              <p style="margin:4px 0 0;font-size:12px;color:#52525b;">The World, Through Student Journalism.</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding-top:24px;">
+              <% if (locale === 'RU') { %>
+                <h2 style="margin:0 0 12px;font-size:20px;">Подтвердите ваш адрес электронной почты</h2>
+                <p style="margin:0 0 16px;font-size:15px;line-height:1.5;">Здравствуйте, <%= displayName %>! Нажмите на кнопку ниже, чтобы подтвердить вашу учетную запись 8AM NEWS.</p>
+                <p style="margin:24px 0;">
+                  <a href="<%= verifyUrl %>" style="background:#14232D;color:#CFFF04;text-decoration:none;padding:12px 24px;font-weight:bold;display:inline-block;">Подтвердить email</a>
+                </p>
+                <p style="font-size:13px;color:#52525b;">Ссылка действительна 24 часа. Если вы не регистрировались в 8AM NEWS, проигнорируйте это письмо.</p>
+              <% } else { %>
+                <h2 style="margin:0 0 12px;font-size:20px;">Verify your email address</h2>
+                <p style="margin:0 0 16px;font-size:15px;line-height:1.5;">Hello <%= displayName %>, please click the button below to verify your 8AM NEWS account.</p>
+                <p style="margin:24px 0;">
+                  <a href="<%= verifyUrl %>" style="background:#14232D;color:#CFFF04;text-decoration:none;padding:12px 24px;font-weight:bold;display:inline-block;">Verify Email</a>
+                </p>
+                <p style="font-size:13px;color:#52525b;">This link expires in 24 hours. If you did not create an 8AM NEWS account, you can safely ignore this email.</p>
+              <% } %>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
