@@ -22,8 +22,8 @@ export const openApiSpec = {
   },
   servers: [
     {
-      url: `http://localhost:${env.PORT}/api/v1`,
-      description: "Local Development Server",
+      url: `${env.BACKEND_URL}/api/v1`,
+      description: "Configured API Server",
     },
   ],
   tags: [
