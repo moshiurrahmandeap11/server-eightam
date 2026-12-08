@@ -1,13 +1,14 @@
 import { Request, Response, Router } from "express";
 import status from "http-status";
 import { z } from "zod";
-import { ReactionType, TargetType } from "../../../generated/prisma";
+import { NotificationType, ReactionType, TargetType } from "../../../generated/prisma";
 import { prisma } from "../../lib/prisma";
 import { catchAsync } from "../../shared/catchAsync";
 import { sendResponse } from "../../shared/sendResponse";
 import { checkAuth } from "../../middleware/checkAuth";
 import { validateRequest } from "../../middleware/validateRequest";
 import { authRateLimiter } from "../../middleware/rateLimiter";
+import { sseHub } from "../../utils/sse";
 
 const router = Router();
 
@@ -44,6 +45,61 @@ router.post(
     }
 
     const total = await prisma.reaction.count({ where: { targetType, targetId } });
+
+    if (targetType === TargetType.ARTICLE) {
+      sseHub.emitArticle(targetId, "reaction_updated", {
+        targetType,
+        targetId,
+        total,
+      });
+
+      if (action === "added") {
+        const article = await prisma.article.findUnique({
+          where: { id: targetId },
+          select: { primaryAuthorId: true, slug: true },
+        });
+        if (article && article.primaryAuthorId !== userId) {
+          const notif = await prisma.notification.create({
+            data: {
+              userId: article.primaryAuthorId,
+              type: NotificationType.REACTION,
+              message: `${req.user!.displayName} liked your article.`,
+              referenceUrl: `/articles/${article.slug}#article-engagement`,
+            },
+          });
+          sseHub.emitUser(article.primaryAuthorId, "notification_created", notif);
+        }
+      }
+    } else if (targetType === TargetType.COMMENT) {
+      const comment = await prisma.comment.findUnique({
+        where: { id: targetId },
+        select: {
+          articleId: true,
+          userId: true,
+          article: { select: { slug: true } },
+        },
+      });
+      if (comment) {
+        sseHub.emitArticle(comment.articleId, "comment_updated", {
+          articleId: comment.articleId,
+          commentId: targetId,
+          likeCount: total,
+        });
+
+        if (action === "added" && comment.userId !== userId) {
+          const notif = await prisma.notification.create({
+            data: {
+              userId: comment.userId,
+              type: NotificationType.REACTION,
+              message: `${req.user!.displayName} liked your comment.`,
+              referenceUrl: `/articles/${comment.article.slug}#comment-${targetId}`,
+            },
+          });
+          sseHub.emitUser(comment.userId, "notification_created", notif);
+        }
+      }
+    }
+
     sendResponse(res, {
       httpStatusCode: status.OK,
       success: true,
