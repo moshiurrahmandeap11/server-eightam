@@ -153,26 +153,6 @@ async function main() {
 
   console.log("RBAC seed complete.");
 
-  const DEFAULT_CATEGORIES = [
-    { slug: "world", nameEn: "World", nameRu: "Мир", displayOrder: 1 },
-    { slug: "campus", nameEn: "Campus", nameRu: "Кампус", displayOrder: 2 },
-    { slug: "politics-society", nameEn: "Politics & Society", nameRu: "Политика и общество", displayOrder: 3 },
-    { slug: "culture", nameEn: "Culture", nameRu: "Культура", displayOrder: 4 },
-    { slug: "sports", nameEn: "Sports", nameRu: "Спорт", displayOrder: 5 },
-    { slug: "technology", nameEn: "Technology", nameRu: "Технологии", displayOrder: 6 },
-    { slug: "opinion", nameEn: "Opinion", nameRu: "Мнения", displayOrder: 7 },
-    { slug: "interviews", nameEn: "Interviews", nameRu: "Интервью", displayOrder: 8 },
-    { slug: "photo-stories", nameEn: "Photo Stories", nameRu: "Фотоистории", displayOrder: 9 },
-  ];
-
-  for (const cat of DEFAULT_CATEGORIES) {
-    await prisma.category.upsert({
-      where: { slug: cat.slug },
-      update: {},
-      create: cat,
-    });
-  }
-
   await prisma.siteSetting.upsert({
     where: { id: "default" },
     update: {},
@@ -211,7 +191,7 @@ async function main() {
     });
   }
 
-  console.log("Categories, site settings, and policy pages seeded.");
+  console.log("Site settings and policy pages seeded.");
 
   const adminEmail = process.env.ADMIN_EMAIL?.toLowerCase().trim();
   const adminPassword = process.env.ADMIN_PASSWORD;
