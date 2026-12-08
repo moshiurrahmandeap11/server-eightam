@@ -141,12 +141,14 @@ export const authService = {
       include: { user: true },
     });
 
-    if (
-      !record ||
-      record.type !== TokenType.EMAIL_VERIFICATION ||
-      record.usedAt ||
-      record.expiresAt < new Date()
-    ) {
+    if (!record || record.type !== TokenType.EMAIL_VERIFICATION || record.expiresAt < new Date()) {
+      throw new AppError(status.BAD_REQUEST, "Invalid or expired verification link.");
+    }
+
+    if (record.usedAt) {
+      if (record.user.emailVerified) {
+        return { verified: true };
+      }
       throw new AppError(status.BAD_REQUEST, "Invalid or expired verification link.");
     }
 
