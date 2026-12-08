@@ -18,6 +18,12 @@ router.get(
   articleController.getMyArticles
 );
 router.post(
+  "/translate",
+  checkAuth({ requiredPermissions: ["article:create_draft"] }),
+  validateRequest(articleValidation.translate),
+  articleController.translateContent
+);
+router.post(
   "/",
   checkAuth({ requiredPermissions: ["article:create_draft"] }),
   validateRequest(articleValidation.create),
@@ -29,6 +35,7 @@ router.patch(
   validateRequest(articleValidation.update),
   articleController.updateArticle
 );
+router.delete("/:id", checkAuth(), articleController.deleteArticle);
 router.post(
   "/:id/submit",
   checkAuth({ requiredPermissions: ["article:submit"] }),
