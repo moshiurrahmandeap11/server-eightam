@@ -6,6 +6,16 @@ import { sendResponse } from "../../shared/sendResponse";
 import { articleService } from "./article.service";
 
 export const articleController = {
+  translateContent: catchAsync(async (req: Request, res: Response) => {
+    const result = await articleService.translateContent(req.body);
+    sendResponse(res, {
+      httpStatusCode: status.OK,
+      success: true,
+      message: "Content translated successfully.",
+      data: result,
+    });
+  }),
+
   createDraft: catchAsync(async (req: Request, res: Response) => {
     const result = await articleService.createDraft(req.user!, req.body, req.ip);
     sendResponse(res, {
@@ -207,6 +217,20 @@ export const articleController = {
       httpStatusCode: status.OK,
       success: true,
       message: "Article archived.",
+      data: result,
+    });
+  }),
+
+  deleteArticle: catchAsync(async (req: Request, res: Response) => {
+    const result = await articleService.deleteArticle(
+      req.params.id as string,
+      req.user!,
+      req.ip
+    );
+    sendResponse(res, {
+      httpStatusCode: status.OK,
+      success: true,
+      message: "Article deleted successfully.",
       data: result,
     });
   }),
