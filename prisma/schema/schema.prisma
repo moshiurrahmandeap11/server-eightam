@@ -1,0 +1,99 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+enum Locale {
+  EN
+  RU
+}
+
+enum TokenType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+enum RoleName {
+  VISITOR
+  REGISTERED_READER
+  CONTRIBUTOR
+  COPY_EDITOR
+  SECTION_EDITOR
+  MANAGING_EDITOR
+  EDITOR_IN_CHIEF
+  COMMENT_MODERATOR
+  ADMIN
+}
+
+enum ArticleStatus {
+  DRAFT
+  SUBMITTED
+  IN_REVIEW
+  REVISION_REQUESTED
+  APPROVED
+  SCHEDULED
+  PUBLISHED
+  REJECTED
+  ARCHIVED
+}
+
+enum HomepageModuleType {
+  LEAD_STORY
+  TOP_STORY
+  BREAKING_NEWS
+  EDITORS_PICK
+  SECTION_FEATURE
+  PHOTO_STORY
+}
+
+enum CommentStatus {
+  VISIBLE
+  PENDING
+  HIDDEN
+  REMOVED
+}
+
+enum TargetType {
+  ARTICLE
+  COMMENT
+}
+
+enum ReactionType {
+  LIKE
+  INSIGHTFUL
+  SUPPORT
+}
+
+enum ReportReason {
+  HARASSMENT
+  HATE
+  SPAM
+  MISINFORMATION
+  PERSONAL_INFO
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  RESOLVED
+  ESCALATED
+  DISMISSED
+  APPEALED
+}
+
+enum NotificationType {
+  COMMENT_REPLY
+  EDITORIAL_FEEDBACK
+  ARTICLE_STATUS
+  MODERATION_ACTION
+}
