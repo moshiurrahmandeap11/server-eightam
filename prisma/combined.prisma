@@ -1,0 +1,586 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+enum Locale {
+  EN
+  RU
+}
+
+enum TokenType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+enum RoleName {
+  VISITOR
+  REGISTERED_READER
+  CONTRIBUTOR
+  COPY_EDITOR
+  SECTION_EDITOR
+  MANAGING_EDITOR
+  EDITOR_IN_CHIEF
+  COMMENT_MODERATOR
+  ADMIN
+}
+
+enum ArticleStatus {
+  DRAFT
+  SUBMITTED
+  IN_REVIEW
+  REVISION_REQUESTED
+  APPROVED
+  SCHEDULED
+  PUBLISHED
+  REJECTED
+  ARCHIVED
+}
+
+enum HomepageModuleType {
+  LEAD_STORY
+  TOP_STORY
+  BREAKING_NEWS
+  EDITORS_PICK
+  SECTION_FEATURE
+  PHOTO_STORY
+}
+
+enum CommentStatus {
+  VISIBLE
+  PENDING
+  HIDDEN
+  REMOVED
+}
+
+enum TargetType {
+  ARTICLE
+  COMMENT
+}
+
+enum ReactionType {
+  LIKE
+  INSIGHTFUL
+  SUPPORT
+}
+
+enum ReportReason {
+  HARASSMENT
+  HATE
+  SPAM
+  MISINFORMATION
+  PERSONAL_INFO
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  RESOLVED
+  ESCALATED
+  DISMISSED
+  APPEALED
+}
+
+enum NotificationType {
+  COMMENT_REPLY
+  EDITORIAL_FEEDBACK
+  ARTICLE_STATUS
+  MODERATION_ACTION
+}
+
+
+// -----------------------------------------------------
+// File: article.prisma
+// -----------------------------------------------------
+model Article {
+  id                    String        @id @default(uuid())
+  slug                  String        @unique
+  categoryId            String
+  subcategoryId         String?
+  primaryAuthorId       String
+  assignedEditorId      String?
+  heroMediaId           String?
+  status                ArticleStatus @default(DRAFT)
+  isSensitive           Boolean       @default(false)
+  isPhotoStory          Boolean       @default(false)
+  originalityConfirmed  Boolean       @default(false)
+  commentsEnabled       Boolean       @default(true)
+  preModerateComments   Boolean       @default(false)
+  embedUrl              String?
+  suggestedPublishAt    DateTime?
+  scheduledAt           DateTime?
+  scheduledUnpublishAt  DateTime?
+  publishedAt           DateTime?
+  viewCount             Int           @default(0)
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+
+  category       Category              @relation("PrimaryCategory", fields: [categoryId], references: [id], onDelete: Restrict)
+  subcategory    Category?             @relation("SubCategory", fields: [subcategoryId], references: [id], onDelete: SetNull)
+  primaryAuthor  User                  @relation("PrimaryAuthor", fields: [primaryAuthorId], references: [id], onDelete: Restrict)
+  assignedEditor User?                 @relation("AssignedEditor", fields: [assignedEditorId], references: [id], onDelete: SetNull)
+  heroMedia      Media?                @relation(fields: [heroMediaId], references: [id], onDelete: SetNull)
+
+  translations  ArticleTranslation[]
+  coAuthors     ArticleCoAuthor[]
+  tags          ArticleTag[]
+  versions      ArticleVersion[]
+  internalNotes ArticleInternalNote[]
+  redirects     ArticleRedirect[]
+  homepageItems HomepageModuleItem[]
+  comments      Comment[]
+  bookmarks     Bookmark[]
+
+  @@index([status, publishedAt])
+  @@index([categoryId, status])
+  @@index([primaryAuthorId, status])
+  @@index([scheduledAt])
+}
+
+model ArticleTranslation {
+  id                 String   @id @default(uuid())
+  articleId          String
+  locale             Locale
+  headline           String
+  standfirst         String
+  bodyHtml           String
+  sourcesNotes       String?
+  intervieweeNotes   String?
+  seoTitle           String?
+  seoDescription     String?
+  readingTimeMinutes Int      @default(1)
+  updatedAt          DateTime @updatedAt
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([articleId, locale])
+  @@index([locale])
+}
+
+model ArticleCoAuthor {
+  articleId String
+  userId    String
+  sortOrder Int @default(0)
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, userId])
+}
+
+model ArticleTag {
+  articleId String
+  tagId     String
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  tag     Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, tagId])
+}
+
+model ArticleVersion {
+  id                   String   @id @default(uuid())
+  articleId            String
+  locale               Locale
+  versionNumber        Int
+  contentSnapshot      Json
+  editedBy             String
+  changeNote           String?
+  isMaterialCorrection Boolean  @default(false)
+  publicCorrectionNote String?
+  createdAt            DateTime @default(now())
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  editor  User    @relation(fields: [editedBy], references: [id], onDelete: Restrict)
+
+  @@index([articleId, versionNumber])
+}
+
+model ArticleInternalNote {
+  id        String   @id @default(uuid())
+  articleId String
+  authorId  String
+  note      String
+  createdAt DateTime @default(now())
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  author  User    @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([articleId])
+}
+
+model ArticleRedirect {
+  id        String   @id @default(uuid())
+  oldSlug   String   @unique
+  articleId String
+  createdAt DateTime @default(now())
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+}
+
+
+// -----------------------------------------------------
+// File: audit.prisma
+// -----------------------------------------------------
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?
+  action     String
+  objectType String
+  objectId   String?
+  reason     String?
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+
+// -----------------------------------------------------
+// File: auth.prisma
+// -----------------------------------------------------
+model User {
+  id                    String     @id @default(uuid())
+  email                 String     @unique
+  passwordHash          String
+  displayName           String
+  status                UserStatus @default(ACTIVE)
+  emailVerified         Boolean    @default(false)
+  needPasswordChange    Boolean    @default(false)
+  mfaEnabled            Boolean    @default(false)
+  mfaSecret             String?
+  isVerifiedContributor Boolean    @default(false)
+  preferredLocale       Locale     @default(EN)
+  deletionRequestedAt   DateTime?
+  suspendedUntil        DateTime?
+  warningCount          Int        @default(0)
+  createdAt             DateTime   @default(now())
+  updatedAt             DateTime   @updatedAt
+
+  profile            UserProfile?
+  userRoles          UserRole[]
+  sessions           UserSession[]
+  verificationTokens VerificationToken[]
+  uploadedMedia      Media[]
+  auditLogs          AuditLog[]
+
+  authoredArticles  Article[]             @relation("PrimaryAuthor")
+  assignedArticles  Article[]             @relation("AssignedEditor")
+  coAuthored        ArticleCoAuthor[]
+  articleVersions   ArticleVersion[]
+  internalNotes     ArticleInternalNote[]
+  comments          Comment[]
+  reactions         Reaction[]
+  bookmarks         Bookmark[]
+  reportsSubmitted  Report[]              @relation("Reporter")
+  reportsAssigned   Report[]              @relation("AssignedModerator")
+  notifications     Notification[]
+
+  @@index([email])
+  @@index([status])
+}
+
+model UserProfile {
+  userId          String   @id
+  portraitUrl     String?
+  bioEn           String?
+  bioRu           String?
+  roleTitle       String?
+  department      String?
+  languages       String?
+  areasOfInterest String?
+  socialLinks     Json?
+  updatedAt       DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserSession {
+  id               String    @id @default(uuid())
+  userId           String
+  refreshTokenHash String
+  userAgent        String?
+  ipAddress        String?
+  mfaVerified      Boolean   @default(false)
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model VerificationToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  type      TokenType
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@index([expiresAt])
+}
+
+
+// -----------------------------------------------------
+// File: cms.prisma
+// -----------------------------------------------------
+model PolicyPage {
+  slug       String   @id
+  titleEn    String
+  titleRu    String
+  bodyHtmlEn String
+  bodyHtmlRu String
+  updatedAt  DateTime @updatedAt
+}
+
+model SiteSetting {
+  id                       String   @id @default("default")
+  siteTitle                String   @default("8AM NEWS")
+  taglineEn                String   @default("The World, Through Student Journalism.")
+  taglineRu                String   @default("Мир глазами студенческой журналистики.")
+  logoUrl                  String?
+  timezone                 String   @default("Asia/Dhaka")
+  socialLinks              Json?
+  commentPolicyEn          String?
+  commentPolicyRu          String?
+  commentEditWindowMinutes Int      @default(15)
+  updatedAt                DateTime @updatedAt
+}
+
+
+// -----------------------------------------------------
+// File: community.prisma
+// -----------------------------------------------------
+model Comment {
+  id              String        @id @default(uuid())
+  articleId       String
+  userId          String
+  parentCommentId String?
+  body            String
+  status          CommentStatus @default(VISIBLE)
+  isEdited        Boolean       @default(false)
+  moderationNote  String?
+  editedAt        DateTime?
+  createdAt       DateTime      @default(now())
+
+  article Article   @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  user    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent  Comment?  @relation("CommentReplies", fields: [parentCommentId], references: [id], onDelete: Cascade)
+  replies Comment[] @relation("CommentReplies")
+
+  @@index([articleId, status, createdAt])
+  @@index([parentCommentId])
+}
+
+model Reaction {
+  id           String       @id @default(uuid())
+  userId       String
+  targetType   TargetType
+  targetId     String
+  reactionType ReactionType @default(LIKE)
+  createdAt    DateTime     @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, targetType, targetId])
+  @@index([targetType, targetId])
+}
+
+model Bookmark {
+  id        String   @id @default(uuid())
+  userId    String
+  articleId String
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, articleId])
+  @@index([userId])
+}
+
+model Report {
+  id                  String       @id @default(uuid())
+  reporterId          String
+  targetType          TargetType
+  targetId            String
+  reason              ReportReason
+  details             String?
+  status              ReportStatus @default(OPEN)
+  assignedModeratorId String?
+  resolutionNote      String?
+  appealNote          String?
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  reporter          User  @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  assignedModerator User? @relation("AssignedModerator", fields: [assignedModeratorId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+}
+
+model Notification {
+  id           String           @id @default(uuid())
+  userId       String
+  type         NotificationType
+  locale       Locale           @default(EN)
+  message      String
+  referenceUrl String?
+  isRead       Boolean          @default(false)
+  createdAt    DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+}
+
+
+// -----------------------------------------------------
+// File: homepage.prisma
+// -----------------------------------------------------
+model HomepageModuleItem {
+  id         String             @id @default(uuid())
+  moduleType HomepageModuleType
+  articleId  String
+  categoryId String?
+  sortOrder  Int                @default(0)
+  isActive   Boolean            @default(true)
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+
+  article  Article   @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  category Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@index([moduleType, isActive, sortOrder])
+}
+
+
+// -----------------------------------------------------
+// File: media.prisma
+// -----------------------------------------------------
+model Media {
+  id            String   @id @default(uuid())
+  publicId      String   @unique
+  url           String
+  mimeType      String
+  bytes         Int
+  width         Int?
+  height        Int?
+  altTextEn     String?
+  altTextRu     String?
+  captionEn     String?
+  captionRu     String?
+  creatorName   String?
+  sourceLicence String?
+  uploaderId    String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  uploader User      @relation(fields: [uploaderId], references: [id], onDelete: Restrict)
+  articles Article[]
+
+  @@index([uploaderId])
+}
+
+
+// -----------------------------------------------------
+// File: rbac.prisma
+// -----------------------------------------------------
+model Role {
+  id          String   @id @default(uuid())
+  name        RoleName @unique
+  description String?
+  createdAt   DateTime @default(now())
+
+  userRoles       UserRole[]
+  rolePermissions RolePermission[]
+}
+
+model Permission {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+
+  rolePermissions RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model UserRole {
+  id               String   @id @default(uuid())
+  userId           String
+  roleId           String
+  scopedCategoryId String?
+  createdAt        DateTime @default(now())
+
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           Role      @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  scopedCategory Category? @relation(fields: [scopedCategoryId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, roleId, scopedCategoryId])
+  @@index([userId])
+}
+
+model Category {
+  id            String   @id @default(uuid())
+  slug          String   @unique
+  nameEn        String
+  nameRu        String
+  descriptionEn String?
+  descriptionRu String?
+  parentId      String?
+  displayOrder  Int      @default(0)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  parent        Category?            @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children      Category[]           @relation("CategoryHierarchy")
+  scopedRoles   UserRole[]
+  articles      Article[]            @relation("PrimaryCategory")
+  subArticles   Article[]            @relation("SubCategory")
+  homepageItems HomepageModuleItem[]
+}
+
+model Tag {
+  id        String   @id @default(uuid())
+  slug      String   @unique
+  nameEn    String
+  nameRu    String
+  createdAt DateTime @default(now())
+
+  articles ArticleTag[]
+}
+
+
