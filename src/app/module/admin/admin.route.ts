@@ -1,7 +1,7 @@
 import { Request, Response, Router } from "express";
 import status from "http-status";
 import { z } from "zod";
-import { ArticleStatus, ReportStatus } from "../../../generated/prisma";
+import { ArticleStatus, Locale, ReportStatus } from "../../../generated/prisma";
 import { prisma } from "../../lib/prisma";
 import { catchAsync } from "../../shared/catchAsync";
 import { sendResponse } from "../../shared/sendResponse";
@@ -9,6 +9,7 @@ import { checkAuth } from "../../middleware/checkAuth";
 import { validateRequest } from "../../middleware/validateRequest";
 import AppError from "../../errorHelpers/AppError";
 import { sanitizeRichHtml } from "../../utils/sanitize";
+import { translateText } from "../../utils/translate";
 import { auditLog } from "../../utils/audit";
 
 const router = Router();
@@ -35,6 +36,33 @@ const updateSettingsSchema = z.object({
     commentEditWindowMinutes: z.number().int().min(1).max(1440).optional(),
   }),
 });
+
+const translateTextSchema = z.object({
+  body: z.object({
+    text: z.string().min(1).max(2000),
+    fromLocale: z.nativeEnum(Locale),
+    toLocale: z.nativeEnum(Locale),
+  }),
+});
+
+router.post(
+  "/translate",
+  checkAuth(),
+  validateRequest(translateTextSchema),
+  catchAsync(async (req: Request, res: Response) => {
+    const translated = await translateText(
+      req.body.text,
+      req.body.fromLocale,
+      req.body.toLocale
+    );
+    sendResponse(res, {
+      httpStatusCode: status.OK,
+      success: true,
+      message: "Translated successfully.",
+      data: { translatedText: translated },
+    });
+  })
+);
 
 // Public Policy & Settings endpoints
 router.get(
