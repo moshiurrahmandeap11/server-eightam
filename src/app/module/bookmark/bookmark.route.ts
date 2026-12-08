@@ -1,12 +1,13 @@
 import { Request, Response, Router } from "express";
 import status from "http-status";
 import { z } from "zod";
-import { ArticleStatus } from "../../../generated/prisma";
+import { ArticleStatus, NotificationType } from "../../../generated/prisma";
 import { prisma } from "../../lib/prisma";
 import { catchAsync } from "../../shared/catchAsync";
 import { sendResponse } from "../../shared/sendResponse";
 import { checkAuth } from "../../middleware/checkAuth";
 import { validateRequest } from "../../middleware/validateRequest";
+import { sseHub } from "../../utils/sse";
 
 const router = Router();
 
@@ -64,6 +65,21 @@ router.post(
       bookmarked = false;
     } else {
       await prisma.bookmark.create({ data: { userId, articleId } });
+      const article = await prisma.article.findUnique({
+        where: { id: articleId },
+        select: { primaryAuthorId: true, slug: true },
+      });
+      if (article && article.primaryAuthorId !== userId) {
+        const notif = await prisma.notification.create({
+          data: {
+            userId: article.primaryAuthorId,
+            type: NotificationType.BOOKMARK,
+            message: `${req.user!.displayName} bookmarked your article.`,
+            referenceUrl: `/articles/${article.slug}#article-engagement`,
+          },
+        });
+        sseHub.emitUser(article.primaryAuthorId, "notification_created", notif);
+      }
     }
 
     sendResponse(res, {
