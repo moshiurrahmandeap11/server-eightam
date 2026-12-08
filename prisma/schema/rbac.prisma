@@ -1,0 +1,74 @@
+model Role {
+  id          String   @id @default(uuid())
+  name        RoleName @unique
+  description String?
+  createdAt   DateTime @default(now())
+
+  userRoles       UserRole[]
+  rolePermissions RolePermission[]
+}
+
+model Permission {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+
+  rolePermissions RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model UserRole {
+  id               String   @id @default(uuid())
+  userId           String
+  roleId           String
+  scopedCategoryId String?
+  createdAt        DateTime @default(now())
+
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           Role      @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  scopedCategory Category? @relation(fields: [scopedCategoryId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, roleId, scopedCategoryId])
+  @@index([userId])
+}
+
+model Category {
+  id            String   @id @default(uuid())
+  slug          String   @unique
+  nameEn        String
+  nameRu        String
+  descriptionEn String?
+  descriptionRu String?
+  parentId      String?
+  displayOrder  Int      @default(0)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  parent        Category?            @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children      Category[]           @relation("CategoryHierarchy")
+  scopedRoles   UserRole[]
+  articles      Article[]            @relation("PrimaryCategory")
+  subArticles   Article[]            @relation("SubCategory")
+  homepageItems HomepageModuleItem[]
+}
+
+model Tag {
+  id        String   @id @default(uuid())
+  slug      String   @unique
+  nameEn    String
+  nameRu    String
+  createdAt DateTime @default(now())
+
+  articles ArticleTag[]
+}
