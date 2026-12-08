@@ -561,6 +561,13 @@ export const openApiSpec = {
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
         responses: okResp("Article updated"),
       },
+      delete: {
+        tags: ["Articles"],
+        security: [{ cookieAuth: [] }],
+        summary: "Delete draft/submitted article (Author or Admin)",
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+        responses: okResp("Article deleted"),
+      },
     },
     "/articles/{id}/submit": {
       post: {
