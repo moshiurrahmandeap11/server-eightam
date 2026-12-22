@@ -88,7 +88,7 @@ router.post(
           likeCount: total,
         });
 
-        if (action === "added" && comment.userId !== userId) {
+        if (action === "added" && comment.userId && comment.userId !== userId) {
           const notif = await prisma.notification.create({
             data: {
               userId: comment.userId,

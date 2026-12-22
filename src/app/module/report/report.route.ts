@@ -98,6 +98,7 @@ router.get(
               body: true,
               status: true,
               articleId: true,
+              guestName: true,
               createdAt: true,
               user: {
                 select: {

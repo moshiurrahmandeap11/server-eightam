@@ -5,7 +5,7 @@ import { ArticleStatus, CommentStatus, NotificationType, TargetType } from "../.
 import { prisma } from "../../lib/prisma";
 import { catchAsync } from "../../shared/catchAsync";
 import { sendResponse } from "../../shared/sendResponse";
-import { checkAuth } from "../../middleware/checkAuth";
+import { checkAuth, optionalAuth } from "../../middleware/checkAuth";
 import { validateRequest } from "../../middleware/validateRequest";
 import { authRateLimiter } from "../../middleware/rateLimiter";
 import AppError from "../../errorHelpers/AppError";
@@ -21,6 +21,8 @@ const createCommentSchema = z.object({
     articleId: z.string().uuid(),
     parentCommentId: z.string().uuid().nullable().optional(),
     body: z.string().min(1).max(2000),
+    guestName: z.string().trim().min(2).max(60).optional(),
+    guestEmail: z.string().trim().email().max(120).optional().or(z.literal("")),
   }),
 });
 
@@ -61,7 +63,16 @@ router.get(
     const comments = await prisma.comment.findMany({
       where: { articleId, status: CommentStatus.VISIBLE },
       orderBy: { createdAt: "desc" },
-      include: {
+      select: {
+        id: true,
+        articleId: true,
+        userId: true,
+        guestName: true,
+        parentCommentId: true,
+        body: true,
+        status: true,
+        isEdited: true,
+        createdAt: true,
         user: { select: { id: true, displayName: true, isVerifiedContributor: true } },
       },
     });
@@ -95,10 +106,16 @@ router.get(
 router.post(
   "/",
   authRateLimiter,
-  checkAuth({ requiredPermissions: ["comment:create"] }),
+  optionalAuth,
   validateRequest(createCommentSchema),
   catchAsync(async (req: Request, res: Response) => {
-    const { articleId, parentCommentId, body } = req.body;
+    const { articleId, parentCommentId, body, guestName, guestEmail } = req.body;
+    const isAuthenticated = Boolean(req.user?.userId);
+
+    if (!isAuthenticated && (!guestName || guestName.trim().length < 2)) {
+      throw new AppError(status.BAD_REQUEST, "Name is required to post as a guest.");
+    }
+
     const article = await prisma.article.findUnique({ where: { id: articleId } });
     if (!article || article.status !== ArticleStatus.PUBLISHED) {
       throw new AppError(status.NOT_FOUND, "Published article not found.");
@@ -123,25 +140,39 @@ router.post(
       parentAuthorId = parent.userId;
     }
 
+    const resolvedGuestName = isAuthenticated ? null : guestName.trim();
+    const commenterName = isAuthenticated ? req.user!.displayName : resolvedGuestName!;
+
     const comment = await prisma.comment.create({
       data: {
         articleId,
-        userId: req.user!.userId,
+        userId: req.user?.userId ?? null,
+        guestName: resolvedGuestName,
+        guestEmail: isAuthenticated ? null : guestEmail?.trim() || null,
         parentCommentId: parentCommentId ?? null,
         body: body.trim(),
         status: article.preModerateComments ? CommentStatus.PENDING : CommentStatus.VISIBLE,
       },
-      include: {
-        user: { select: { id: true, displayName: true } },
+      select: {
+        id: true,
+        articleId: true,
+        userId: true,
+        guestName: true,
+        parentCommentId: true,
+        body: true,
+        status: true,
+        isEdited: true,
+        createdAt: true,
+        user: { select: { id: true, displayName: true, isVerifiedContributor: true } },
       },
     });
 
-    if (parentAuthorId && parentAuthorId !== req.user!.userId) {
+    if (parentAuthorId && parentAuthorId !== req.user?.userId) {
       const notif = await prisma.notification.create({
         data: {
           userId: parentAuthorId,
           type: NotificationType.COMMENT_REPLY,
-          message: `${req.user!.displayName} replied to your comment.`,
+          message: `${commenterName} replied to your comment.`,
           referenceUrl: `/articles/${article.slug}#comment-${comment.id}`,
         },
       });
@@ -149,14 +180,14 @@ router.post(
     }
 
     if (
-      article.primaryAuthorId !== req.user!.userId &&
+      article.primaryAuthorId !== req.user?.userId &&
       article.primaryAuthorId !== parentAuthorId
     ) {
       const authorNotif = await prisma.notification.create({
         data: {
           userId: article.primaryAuthorId,
           type: NotificationType.ARTICLE_COMMENT,
-          message: `${req.user!.displayName} commented on your article.`,
+          message: `${commenterName} commented on your article.`,
           referenceUrl: `/articles/${article.slug}#comment-${comment.id}`,
         },
       });
