@@ -113,7 +113,7 @@ export const authService = {
     const verifyUrl = buildVerificationLink(rawToken, locale);
     void sendEmail({
       to: user.email,
-      subject: locale === Locale.RU ? "8AM NEWS — Подтвердите email" : "8AM NEWS — Verify your email",
+      subject: locale === Locale.RU ? "STNN reports — Подтвердите email" : "STNN reports — Verify your email",
       templateName: "verification-email",
       templateData: { displayName: user.displayName, verifyUrl, locale },
     }).catch((err) => console.error("[email] register verification failed:", err?.message || err));
@@ -202,8 +202,8 @@ export const authService = {
       to: user.email,
       subject:
         user.preferredLocale === Locale.RU
-          ? "8AM NEWS — Подтвердите email"
-          : "8AM NEWS — Verify your email",
+          ? "STNN reports — Подтвердите email"
+          : "STNN reports — Verify your email",
       templateName: "verification-email",
       templateData: { displayName: user.displayName, verifyUrl, locale: user.preferredLocale },
     }).catch((err) => console.error("[email] resend verification failed:", err?.message || err));
@@ -401,8 +401,8 @@ export const authService = {
       to: user.email,
       subject:
         user.preferredLocale === Locale.RU
-          ? "8AM NEWS — Сброс пароля"
-          : "8AM NEWS — Reset your password",
+          ? "STNN reports — Сброс пароля"
+          : "STNN reports — Reset your password",
       templateName: "forgot-password",
       templateData: { displayName: user.displayName, resetUrl, locale: user.preferredLocale },
     }).catch((err) => console.error("[email] password reset failed:", err?.message || err));
