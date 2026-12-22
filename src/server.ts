@@ -11,7 +11,7 @@ const bootstrap = async () => {
     await prisma.$connect();
     startEditorialScheduler();
     server = app.listen(env.PORT, () => {
-      console.log(`8AM NEWS server running on http://localhost:${env.PORT}`);
+      console.log(`STNN reports server running on http://localhost:${env.PORT}`);
     });
   } catch (error) {
     console.error("Failed to start server:", error);
