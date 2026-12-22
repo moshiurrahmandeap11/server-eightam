@@ -158,7 +158,7 @@ async function main() {
     update: {},
     create: {
       id: "default",
-      siteTitle: "8AM NEWS",
+      siteTitle: "STNN reports",
       taglineEn: "The World, Through Student Journalism.",
       taglineRu: "Мир глазами студенческой журналистики.",
       timezone: process.env.DEFAULT_TIMEZONE || "UTC",
@@ -168,7 +168,7 @@ async function main() {
   });
 
   const DEFAULT_POLICIES = [
-    { slug: "about", titleEn: "About 8AM NEWS", titleRu: "О 8AM NEWS" },
+    { slug: "about", titleEn: "About STNN reports", titleRu: "О STNN reports" },
     { slug: "contact", titleEn: "Contact Us", titleRu: "Контакты" },
     { slug: "editorial-policy", titleEn: "Editorial Policy", titleRu: "Редакционная политика" },
     { slug: "corrections", titleEn: "Corrections Policy", titleRu: "Политика исправлений" },
