@@ -53,7 +53,7 @@ app.use(
   "/api-docs",
   swaggerUi.serve,
   swaggerUi.setup(openApiSpec, {
-    customSiteTitle: "8AM NEWS API Docs",
+    customSiteTitle: "STNN reports API Docs",
     swaggerOptions: {
       persistAuthorization: true,
       requestInterceptor: (req: any) => {
@@ -69,7 +69,7 @@ app.use("/api/v1", IndexRoutes);
 app.get("/", (_req: Request, res: Response) => {
   res.status(200).json({
     success: true,
-    message: "8AM NEWS server-eightam is running.",
+    message: "STNN reports server-eightam is running.",
   });
 });
 
