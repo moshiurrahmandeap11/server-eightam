@@ -714,7 +714,7 @@ export const articleService = {
       data: {
         userId: article.primaryAuthorId,
         type: NotificationType.ARTICLE_STATUS,
-        message: "Your article is now published on 8AM NEWS.",
+        message: "Your article is now published on STNN reports.",
         referenceUrl: `/articles/${article.slug}`,
       },
     });
