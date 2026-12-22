@@ -9,7 +9,7 @@ model PolicyPage {
 
 model SiteSetting {
   id                       String   @id @default("default")
-  siteTitle                String   @default("8AM NEWS")
+  siteTitle                String   @default("STNN reports")
   taglineEn                String   @default("The World, Through Student Journalism.")
   taglineRu                String   @default("Мир глазами студенческой журналистики.")
   logoUrl                  String?
