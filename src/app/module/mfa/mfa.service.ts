@@ -15,7 +15,7 @@ export const mfaService = {
 
     const secret = generateSecret();
     const otpauthUrl = generateURI({
-      issuer: "8AM NEWS",
+      issuer: "STNN reports",
       label: user.email,
       secret,
     });
