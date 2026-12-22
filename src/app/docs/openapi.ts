@@ -15,7 +15,7 @@ const okResp = (description: string) => ({
 export const openApiSpec = {
   openapi: "3.0.3",
   info: {
-    title: "8AM NEWS API",
+    title: "STNN reports API",
     version: "1.0.0",
     description:
       "Bilingual (EN/RU) digital newspaper backend API with HTTP-only cookie authentication, 9-role server-side RBAC, MFA, Cloudinary media library, 8-stage editorial workflow, reader community, and admin CMS.",
